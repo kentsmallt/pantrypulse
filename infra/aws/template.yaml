@@ -1,0 +1,104 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  PantryPulse — Surplus-to-Pantry Rescue & Demand Forecasting Copilot
+  (ClickHouse Cloud + AWS Bedrock + Langfuse + S3 + SNS)
+
+Parameters:
+  ClickHouseUrl:
+    Type: String
+    Description: ClickHouse Cloud HTTPS endpoint (e.g. https://xxx.clickhouse.cloud:8443)
+  ClickHouseUser:
+    Type: String
+    Default: default
+  ClickHousePassword:
+    Type: String
+    NoEcho: true
+  LangfuseHost:
+    Type: String
+    Default: https://cloud.langfuse.com
+  LangfusePublicKey:
+    Type: String
+    NoEcho: true
+  LangfuseSecretKey:
+    Type: String
+    NoEcho: true
+  BedrockModelId:
+    Type: String
+    Default: anthropic.claude-3-5-sonnet-20241022-v2:0
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: python3.13
+
+Resources:
+  PantryPulseExportsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  UrgentRescueAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: PantryPulse Cold-Chain Urgent Alerts
+
+  PantryPulseApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../../
+      Handler: pantrypulse.aws_lambda.handler
+      Environment:
+        Variables:
+          CLICKHOUSE_URL: !Ref ClickHouseUrl
+          CLICKHOUSE_USER: !Ref ClickHouseUser
+          CLICKHOUSE_PASSWORD: !Ref ClickHousePassword
+          LLM_PROVIDER: bedrock
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          LANGFUSE_HOST: !Ref LangfuseHost
+          LANGFUSE_PUBLIC_KEY: !Ref LangfusePublicKey
+          LANGFUSE_SECRET_KEY: !Ref LangfuseSecretKey
+          EXPORTS_BUCKET: !Ref PantryPulseExportsBucket
+          SNS_TOPIC_ARN: !Ref UrgentRescueAlertTopic
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref PantryPulseExportsBucket
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt UrgentRescueAlertTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:Converse
+              Resource: "*"
+      Events:
+        RootGet:
+          Type: HttpApi
+          Properties:
+            Path: /
+            Method: GET
+        ProxyApi:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+
+Outputs:
+  ApiEndpoint:
+    Description: PantryPulse HTTP API Endpoint
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ExportsBucketName:
+    Description: S3 Bucket for daily shift sheets and CSV intake archives
+    Value: !Ref PantryPulseExportsBucket
+  AlertTopicArn:
+    Description: SNS Topic for urgent cold-chain surplus rescue notifications
+    Value: !Ref UrgentRescueAlertTopic
