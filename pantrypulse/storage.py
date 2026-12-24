@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import math
 import sqlite3
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -50,10 +51,16 @@ class LocalSQLiteBackend:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextlib.contextmanager
+    def _connect(self):
+        """Open a connection, commit/rollback like sqlite3's context manager, and always close it."""
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
@@ -419,8 +426,8 @@ class LocalSQLiteBackend:
             donor_name = donor_row["name"]
             count = conn.execute("SELECT COUNT(*) FROM surplus_alerts").fetchone()[0]
             alert_id = f"ALT-{101 + count + 1}"
-            expires_at = (now.timestamp() + hours_until_expiry * 3600.0)
-            exp_str = datetime.fromtimestamp(expires_at, tz=timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+            # Keep expiry in the same naive-UTC clock as created_at (timestamp() would shift by the host timezone).
+            exp_str = (now + timedelta(hours=hours_until_expiry)).strftime("%Y-%m-%d %H:%M:%S")
             created_str = now.strftime("%Y-%m-%d %H:%M:%S")
             conn.execute(
                 """INSERT INTO surplus_alerts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', NULL)""",
@@ -676,7 +683,7 @@ class ClickHouseHTTPBackend:
         count = int(self.query_json_rows(f"SELECT count() AS c FROM {self.database}.surplus_alerts FINAL")[0]["c"])
         alert_id = f"ALT-{101 + count + 1}"
         hrs = float(payload.get("hours_until_expiry", 6.0))
-        exp = datetime.fromtimestamp(now.timestamp() + hrs * 3600.0, tz=timezone.utc).replace(tzinfo=None)
+        exp = now + timedelta(hours=hrs)  # same naive-UTC clock as created_at, independent of host timezone
         self.insert_json_rows(
             "surplus_alerts",
             [

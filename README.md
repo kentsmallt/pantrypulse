@@ -82,3 +82,28 @@ All bundled data (`pantrypulse/seed.py`, `seed=20270104`) is a **clearly labeled
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+---
+
+## Live Browser Demo (GitHub Pages)
+
+**https://kentsmallt.github.io/pantrypulse/** — the coordinator shift board, surplus intake, dispatch, Taipei-area rescue map and AI-quality inspector run fully client-side. `docs/engine.js` is a dependency-free port of the Python analytics (stockout radar, composite rescue matching, deterministic copilot text and the 4 evaluators). `node --test` proves exact parity with the Python reference on the deterministic benchmark, including Python rounding and float formatting.
+
+## Tests
+
+```bash
+python3 -m pytest -v -W error     # 16 Python tests
+node --test tests/js/*.test.mjs   # 10 JS parity tests for the browser demo
+PYTHONPATH=. python3 scripts/verify_e2e.py
+```
+
+## Media
+
+- `media/demo-1080p.mp4` — 60 s, 1920x1080 H.264/AAC walkthrough (rebuild with `tools/build_demo_video.sh`)
+- `media/01-shift-board.png` … `media/05-quality-inspector.png` — 1920x1080 screenshots
+- Regenerate the static demo dataset: `PYTHONPATH=. python3 scripts/export_static_seed.py`
+
+## Fixes in this revision
+
+- Closed SQLite connections explicitly (previously leaked connections raised `ResourceWarning` under `-W error`).
+- Fixed newly logged surplus alerts expiring on the wrong clock outside UTC hosts (`datetime.timestamp()` on a naive UTC datetime shifted expiry by the host timezone). Expiry now uses `timedelta` in both the SQLite and ClickHouse backends; regression test covers UTC, Asia/Taipei and America/Los_Angeles.

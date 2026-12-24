@@ -10,3 +10,5 @@ data/*.csv
 dist/
 build/
 *.egg-info/
+media/video/
+node_modules/

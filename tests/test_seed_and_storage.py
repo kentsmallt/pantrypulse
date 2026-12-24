@@ -83,3 +83,35 @@ def test_clickhouse_sql_files_contain_required_engines_and_mv() -> None:
     assert "CREATE MATERIALIZED VIEW" in schema
     assert "geoDistance" in queries
     assert "stddevPop" in queries
+
+
+def test_new_surplus_alert_expiry_is_timezone_independent(tmp_path: Path) -> None:
+    """A newly logged alert must expire hours_until_expiry after creation on any host timezone."""
+    import os
+    import time
+
+    old_tz = os.environ.get("TZ")
+    try:
+        for tz in ("UTC", "Asia/Taipei", "America/Los_Angeles"):
+            os.environ["TZ"] = tz
+            time.tzset()
+            backend = LocalSQLiteBackend(tmp_path / f"tz_{tz.replace('/', '_')}.db")
+            backend.ensure_seeded()
+            created = backend.add_surplus_alert(
+                {
+                    "donor_id": "DON-09",
+                    "category": "fresh_produce",
+                    "item_description": "Chilled spinach crates",
+                    "kg_available": 160,
+                    "hours_until_expiry": 3.0,
+                    "requires_refrigeration": True,
+                }
+            )
+            assert 2.8 <= created["hours_until_expiry"] <= 3.0, (tz, created["hours_until_expiry"])
+            assert created["urgency_tier"] == "urgent_cold_chain"
+    finally:
+        if old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old_tz
+        time.tzset()
