@@ -197,3 +197,8 @@ body {
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 6px; }
 .dot.sq { border-radius: 2px; }
 @media (max-width: 1100px) { .map-layout { grid-template-columns: 1fr; } }
+
+.eco-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,0.2); font-size: 12px; }
+.eco-bar .eco-label { color: var(--muted, #64748b); font-weight: 600; }
+.eco-bar a { color: var(--accent, #2563eb); text-decoration: none; white-space: nowrap; }
+.eco-bar a:hover { text-decoration: underline; }

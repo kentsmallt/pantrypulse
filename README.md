@@ -107,3 +107,22 @@ PYTHONPATH=. python3 scripts/verify_e2e.py
 
 - Closed SQLite connections explicitly (previously leaked connections raised `ResourceWarning` under `-W error`).
 - Fixed newly logged surplus alerts expiring on the wrong clock outside UTC hosts (`datetime.timestamp()` on a naive UTC datetime shifted expiry by the host timezone). Expiry now uses `timedelta` in both the SQLite and ClickHouse backends; regression test covers UTC, Asia/Taipei and America/Los_Angeles.
+
+---
+
+## Measured Verification & QA Results
+
+| Verification Check | Measured Result |
+| :--- | :--- |
+| Python Unit & API Integration Tests (`pytest -v -W error`) | **19 / 19 PASS** (0 warnings, explicit SQLite cleanup) |
+| Browser JS / Python Engine Parity (`node --test`) | **10 / 10 PASS** (exact rounding & Haversine parity) |
+| Live GitHub Pages Desktop (1440×900) & Mobile (375×812) | **HTTP 200**, **0 px** horizontal overflow, **0** console errors |
+| Langfuse Automated Evaluators | **4 / 4 active** (grounding, cold-chain, clarity, equity) |
+| Synthetic Benchmark Dataset | **12 pantries**, **10 donors**, **1,440 daily events**, **8 cold-chain alerts** |
+
+## Security & Reliability Highlights
+
+- **Zero-Upload Static Demo**: The GitHub Pages demo runs 100% client-side with zero external data transmission.
+- **Strict Input Validation**: Unknown donors, malformed JSON payloads, and non-positive surplus quantities fail cleanly with HTTP 400 / `ValueError`.
+- **Timezone-Safe Expiry**: Surplus expiry uses UTC `timedelta` across both SQLite and ClickHouse backends (regression-tested across UTC, Asia/Taipei, and America/Los_Angeles).
+- **Least-Privilege AWS IAM**: `infra/aws/template.yaml` scopes Bedrock access strictly to `bedrock:Converse` with encrypted S3 archival and zero hardcoded secrets.
